@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雅可夫斯基效應 Yarkovsky Effect</title>
+<style>
+:root{--bg:#141021;--panel:#201738;--panel2:#2a1f47;--text:#efeaff;--muted:#bda9e0;--accent:#ffb84d;--accent2:#ffd9a0;--line:#44336e;--cool:#7fd4ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 520px at 12% -10%,#3a2a12,var(--bg));color:var(--text);line-height:1.55}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(1.5rem,4.5vw,2.4rem);margin:.2em 0}.sub{color:var(--muted);max-width:78ch}
+.badge{display:inline-block;border:1px solid var(--accent);color:var(--accent2);border-radius:999px;padding:2px 10px;font-size:.8rem}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:16px;margin-top:16px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px}
+label{display:block;margin:12px 0 2px;font-size:.92rem}label output{float:right;color:var(--accent2);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+button{background:#33225c;color:var(--text);border:1px solid var(--accent);border-radius:999px;padding:7px 13px;margin:3px;cursor:pointer;font-size:.9rem}
+button:hover,button.on{background:var(--accent);color:#241503;font-weight:700}
+canvas{width:100%;height:auto;display:block;background:#0e0a1c;border-radius:10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:16px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.kpi b{display:block;font-size:1.28rem;color:var(--accent2)}.kpi span{color:var(--muted);font-size:.85rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+.eq{font-family:ui-monospace,Menlo,monospace;background:#0e0a1c;border-radius:10px;padding:12px;overflow-x:auto;white-space:pre-wrap;font-size:.88rem}
+footer{color:var(--muted);font-size:.85rem;margin-top:28px;border-top:1px solid var(--line);padding-top:14px}
+.note{color:var(--cool)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<span class="badge">教學模型 · 熱反衝漂移近似</span>
+<h1>☄️ 雅可夫斯基效應</h1>
+<p class="sub">Yarkovsky Effect — 小行星吸收陽光、因熱慣性延遲再輻射紅外線，輻射反衝形成微小推力，經百萬年累積改變半長軸 a。順行自轉（轉軸傾角 γ&lt;90°）向外漂移、逆行（γ&gt;90°）向內漂移；季節分量則永遠向內。本頁以日週／季節熱傳導的熱參數 Θ 模型估計 da/dt，數值為<b>近似／示意</b>。</p>
+
+<div id="presets" aria-label="預設情境">
+<button data-preset="bennu" class="on">貝努 Bennu（逆行）</button>
+<button data-preset="ryugu">龍宮 Ryugu</button>
+<button data-preset="prograde">順行 1 km 主帶小行星</button>
+<button data-preset="retrograde">逆行 1 km 主帶小行星</button>
+<button data-preset="sideways">轉軸躺平 γ=90°</button>
+</div>
+
+<div class="grid">
+<section class="card" aria-label="控制">
+<h2>小行星與軌道參數</h2>
+<label>直徑 D (km) <output id="o-Dkm"></output></label>
+<input type="range" id="Dkm" min="0.05" max="10" step="0.01" value="0.49">
+<label>轉軸傾角 γ (°，&gt;90° 逆行) <output id="o-gamma"></output></label>
+<input type="range" id="gamma" min="0" max="180" step="1" value="178">
+<label>半長軸 a (AU) <output id="o-aAU"></output></label>
+<input type="range" id="aAU" min="0.5" max="4" step="0.01" value="1.126">
+<label>熱慣性 Γ (J m⁻² K⁻¹ s⁻½) <output id="o-Gamma"></output></label>
+<input type="range" id="Gamma" min="10" max="2000" step="10" value="350">
+<label>自轉週期 P (小時) <output id="o-ProtH"></output></label>
+<input type="range" id="ProtH" min="2" max="100" step="0.1" value="4.3">
+<label>密度 ρ (kg/m³) <output id="o-rho"></output></label>
+<input type="range" id="rho" min="800" max="4000" step="50" value="1190">
+<label>反照率 A <output id="o-albedo"></output></label>
+<input type="range" id="albedo" min="0" max="0.6" step="0.01" value="0.044">
+<label>積分時間 (Myr) <output id="o-tMyr"></output></label>
+<input type="range" id="tMyr" min="1" max="500" step="1" value="100">
+<p class="note" id="insight"></p>
+</section>
+<section class="card">
+<h2>熱延遲示意：下午側較熱 → 輻射反衝推力</h2>
+<canvas id="cv-asteroid" width="680" height="460"></canvas>
+</section>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+<section class="card">
+<h2>da/dt 隨轉軸傾角 γ（符號翻轉）</h2>
+<canvas id="cv-gamma" width="680" height="330"></canvas>
+</section>
+<section class="card">
+<h2>尺寸標度（da/dt ∝ 1/D）</h2>
+<table><thead><tr><th>D (km)</th><th>日週分量</th><th>季節分量</th><th>總 da/dt (AU/Myr)</th></tr></thead>
+<tbody id="size-body"></tbody></table>
+<p>輻射推力 ∝ 截面積 D²、質量 ∝ ρD³，故加速度與 da/dt ∝ 1/(ρD)：小天體漂移快得多——這是主帶小行星被送入共振、成為近地天體的關鍵機制。γ 跨過 90° 時日週分量反號（cos γ），季節分量（∝ −sin²γ）永遠向內。</p>
+</section>
+</div>
+
+<section class="card" style="margin-top:16px">
+<h2>方程式（教學模型近似）</h2>
+<div class="eq">太陽通量 S = S₀/a²；正午溫度 T_ss = [(1−A)S/(εσ)]^¼
+熱參數 Θ = Γ√ω/(εσT_ss³)：日週 ω=2π/P自轉，季節 ω=n（軌道平均運動）
+熱延遲效率 f(Θ) = Θ/(1+Θ+Θ²/2)，Θ≈1 時最大（太小無延遲、太大溫度幾乎均勻）
+da/dt = C·(1 km/D)·(2000/ρ)·a^(−½)·[ cosγ·f(Θ日週) − ½·sin²γ·f(Θ季節) ]  AU/Myr
+C ≈ 1.6×10⁻³ AU/Myr 為校準常數（以貝努實測 da/dt 為錨點校準）
+熱趨膚深度 ℓ = Γ/(ρₛc√ω)；軌道演化以 RK4 積分 da/dt(a)（a 改變時 S、Θ 隨之更新）</div>
+<p>忽略：形狀不規則與表面粗糙度（熱輻射束效應）、YORP 自轉演化、碰撞與共振、偏心率。貝努實測 da/dt ≈ −284 m/yr（≈ −1.9×10⁻³ AU/Myr）；本模型以其參數應給出同量級負值，可作校準對照——但仍屬近似，非精密星曆。</p>
+</section>
+
+<footer>免責聲明：本頁為非營利教育用途，數值為教學模型近似／示意，不構成近地天體撞擊風險評估或軌道預測；權威資料請以 NASA CNEOS／JPL 小天體資料庫為準。</footer>
+</div>
+
+<script>
+'use strict';
+var S0=1361,SIGMA=5.670374419e-8,EPS=0.9,C_CAL=1.6e-3,AU_M=1.495978707e11;
+var DEFAULTS={Dkm:0.49,gamma:178,aAU:1.126,Gamma:350,ProtH:4.3,rho:1190,albedo:0.044,tMyr:100};
+var state={params:Object.assign({},DEFAULTS),preset:'bennu',result:null};
+function solarFlux(aAU){return S0/(aAU*aAU);}
+function subsolarTemp(p,aAU){var a=(aAU!=null?aAU:p.aAU);
+  return Math.pow((1-p.albedo)*solarFlux(a)/(EPS*SIGMA),0.25);}
+function meanMotion(aAU){return 2*Math.PI/(Math.pow(aAU,1.5)*365.25*86400);} // rad/s
+function thermalParameter(Gamma,omega,Tss){return Gamma*Math.sqrt(omega)/(EPS*SIGMA*Math.pow(Tss,3));}
+function lagEfficiency(theta){return theta/(1+theta+0.5*theta*theta);}
+function skinDepth(Gamma,omega){return Gamma/(1500*600*Math.sqrt(omega));} // rho_s c approx
+function drift(p,aAU){ // AU/Myr, diurnal + seasonal components
+  var a=(aAU!=null?aAU:p.aAU),Tss=subsolarTemp(p,a);
+  var omD=2*Math.PI/(p.ProtH*3600),omS=meanMotion(a);
+  var thD=thermalParameter(p.Gamma,omD,Tss),thS=thermalParameter(p.Gamma,omS,Tss);
+  var gam=p.gamma*Math.PI/180;
+  var base=C_CAL*(1/p.Dkm)*(2000/p.rho)*Math.pow(a,-0.5);
+  var diurnal=base*Math.cos(gam)*lagEfficiency(thD);
+  var seasonal=-0.5*base*Math.pow(Math.sin(gam),2)*lagEfficiency(thS);
+  return {diurnal:diurnal,seasonal:seasonal,total:diurnal+seasonal,
+    thetaDiurnal:thD,thetaSeasonal:thS,Tss:Tss,base:base,
+    skinDiurnal:skinDepth(p.Gamma,omD),skinSeasonal:skinDepth(p.Gamma,omS),
+    lagDeg:Math.atan(thD/(1+thD))*180/Math.PI};
+}
+function integrateOrbit(p,tMyr){ // RK4 on da/dt(a), t in Myr
+  var a=p.aAU,t=0,steps=Math.max(10,Math.min(2000,Math.round(tMyr*4))),dt=tMyr/steps,traj=[{t:0,a:a}];
+  for(var i=0;i<steps;i++){
+    var k1=drift(p,a).total,k2=drift(p,a+dt/2*k1).total,
+        k3=drift(p,a+dt/2*k2).total,k4=drift(p,a+dt*k3).total;
+    a+=dt/6*(k1+2*k2+2*k3+k4);t+=dt;
+    if(i%Math.ceil(steps/50)===0||i===steps-1)traj.push({t:t,a:a});
+    if(a<0.1)break;
+  }
+  return {aFinal:a,deltaA:a-p.aAU,traj:traj};
+}
+function refresh(){
+  var p=state.params,d=drift(p),orb=integrateOrbit(p,p.tMyr);
+  state.result={drift:d,orbit:orb};
+  Object.keys(DEFAULTS).forEach(function(k){
+    var el=document.getElementById(k),o=document.getElementById('o-'+k);
+    if(el)el.value=p[k];if(o)o.textContent=(+p[k]).toPrecision(4).replace(/\.?0+$/,'');
+  });
+  var mPerYr=d.total*AU_M/1e6;
+  var kpis=[
+    [d.total.toExponential(2),'總 da/dt (AU/Myr)'],
+    [mPerYr.toFixed(0)+' m/yr','漂移速率（正=向外）'],
+    [d.diurnal.toExponential(2),'日週分量 (AU/Myr)'],
+    [d.seasonal.toExponential(2),'季節分量（恆 ≤ 0）'],
+    [d.thetaDiurnal.toFixed(2)+' / '+d.thetaSeasonal.toFixed(3),'熱參數 Θ 日週/季節'],
+    [(d.skinDiurnal*100).toFixed(1)+' cm / '+d.skinSeasonal.toFixed(2)+' m','趨膚深度 日週/季節'],
+    [orb.aFinal.toFixed(4)+' AU',p.tMyr+' Myr 後半長軸（RK4）'],
+    [d.Tss.toFixed(0)+' K','正午溫度 T_ss']
+  ];
+  document.getElementById('kpis').innerHTML=kpis.map(function(k){
+    return '<div class="kpi"><b>'+k[0]+'</b><span>'+k[1]+'</span></div>';}).join('');
+  document.getElementById('insight').textContent=
+    p.gamma<90?'順行自轉：下午側熱輻射把小行星推向外，a 緩慢增大。':
+    p.gamma>90?'逆行自轉：熱反衝與軌道運動反向，a 緩慢縮小（貝努即如此被 OSIRIS-REx 精密量測）。':
+    'γ=90°：日週分量為零，只剩永遠向內的季節分量。';
+  var rows='';
+  [0.1,0.5,1,2,5,10].forEach(function(dk){
+    var q=Object.assign({},p,{Dkm:dk}),dd=drift(q);
+    rows+='<tr><td>'+dk+'</td><td>'+dd.diurnal.toExponential(2)+'</td><td>'+
+      dd.seasonal.toExponential(2)+'</td><td>'+dd.total.toExponential(2)+'</td></tr>';});
+  document.getElementById('size-body').innerHTML=rows;
+  drawAsteroid(p,d);drawGamma(p);
+}
+function ctxOf(id){try{var c=document.getElementById(id);if(!c||!c.getContext)return null;
+  var x=c.getContext('2d');return (x&&typeof x.fillRect==='function')?x:null;}catch(e){return null;}}
+function drawAsteroid(p,d){
+  var x=ctxOf('cv-asteroid');if(!x)return;var W=680,H=460,cx=W/2,cy=H/2,R=120;
+  x.clearRect(0,0,W,H);
+  // sun rays from left
+  x.strokeStyle='rgba(255,184,77,.7)';x.lineWidth=2;
+  for(var i=-3;i<=3;i++){x.beginPath();x.moveTo(20,cy+i*44);x.lineTo(cx-R-16,cy+i*44);x.stroke();
+    x.beginPath();x.moveTo(cx-R-16,cy+i*44);x.lineTo(cx-R-30,cy+i*44-6);
+    x.lineTo(cx-R-30,cy+i*44+6);x.closePath();x.fillStyle='#ffb84d';x.fill();}
+  x.fillStyle='#ffd9a0';x.font='14px sans-serif';x.fillText('☀ 陽光',24,36);
+  // asteroid: temperature shading, hot spot lagged by lagDeg toward afternoon side
+  var lag=d.lagDeg*Math.PI/180,pro=p.gamma<90?1:-1;
+  var hx=cx-R*Math.cos(lag)*0.55,hy=cy+pro*R*Math.sin(lag)*0.55;
+  var grad=null;
+  try{grad=x.createRadialGradient(hx,hy,4,cx,cy,R);}catch(e){grad=null;}
+  if(grad&&typeof grad.addColorStop==='function'){
+    grad.addColorStop(0,'#ffb36b');grad.addColorStop(0.55,'#8a6a4a');grad.addColorStop(1,'#241a33');
+    x.fillStyle=grad;
+  }else{x.fillStyle='#8a6a4a';}
+  x.beginPath();x.arc(cx,cy,R,0,7);x.fill();
+  x.strokeStyle='#bda9e0';x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+  // spin arrow
+  x.strokeStyle='#7fd4ff';x.lineWidth=3;x.beginPath();
+  x.arc(cx,cy,R+26,pro>0?-0.4:Math.PI+0.4,pro>0?1.1:Math.PI-1.1,pro<0);x.stroke();
+  x.fillStyle='#7fd4ff';x.fillText(pro>0?'順行自轉':'逆行自轉',cx+R+36,cy-40);
+  x.fillText('γ = '+p.gamma+'°',cx+R+36,cy-18);
+  // recoil arrow (opposite hot-spot radiation, tangential component)
+  var dir=d.total>=0?1:-1;
+  x.strokeStyle='#ffb84d';x.lineWidth=4;x.beginPath();
+  x.moveTo(cx,cy-R-52);x.lineTo(cx+dir*90,cy-R-52);x.stroke();
+  x.beginPath();x.moveTo(cx+dir*90,cy-R-52);x.lineTo(cx+dir*74,cy-R-60);
+  x.lineTo(cx+dir*74,cy-R-44);x.closePath();x.fillStyle='#ffb84d';x.fill();
+  x.fillText(dir>0?'淨推力 → 向外漂移':'淨推力 → 向內漂移',cx-70,cy-R-66);
+  x.fillStyle='#efeaff';x.fillText('熱點延遲 ~'+d.lagDeg.toFixed(0)+'°（下午側較熱，示意）',cx-110,H-18);
+}
+function drawGamma(p){
+  var x=ctxOf('cv-gamma');if(!x)return;var W=680,H=330;
+  x.clearRect(0,0,W,H);
+  var pts=[],max=1e-9;
+  for(var g=0;g<=180;g+=2){var dd=drift(Object.assign({},p,{gamma:g}));
+    pts.push({g:g,t:dd.total,d:dd.diurnal,s:dd.seasonal});max=Math.max(max,Math.abs(dd.total));}
+  var y0=H/2;
+  x.strokeStyle='rgba(255,255,255,.35)';x.beginPath();x.moveTo(46,y0);x.lineTo(W-16,y0);x.stroke();
+  function plot(key,color){x.strokeStyle=color;x.lineWidth=2.5;x.beginPath();
+    pts.forEach(function(s,i){var px=46+s.g/180*(W-62),py=y0-s[key]/max*(H/2-34);
+      i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();}
+  plot('t','#ffb84d');plot('d','#7fd4ff');plot('s','#bda9e0');
+  x.font='13px sans-serif';x.fillStyle='#ffb84d';x.fillText('總 da/dt',52,22);
+  x.fillStyle='#7fd4ff';x.fillText('日週分量 cosγ',140,22);
+  x.fillStyle='#bda9e0';x.fillText('季節分量 −sin²γ',262,22);
+  x.fillStyle='#efeaff';
+  [0,45,90,135,180].forEach(function(g){x.fillText(g+'°',40+g/180*(W-62),H-10);});
+  var px=46+p.gamma/180*(W-62);
+  x.strokeStyle='rgba(255,255,255,.5)';x.beginPath();x.moveTo(px,28);x.lineTo(px,H-26);x.stroke();
+  x.fillText('向外 +',W-70,40);x.fillText('向內 −',W-70,H-34);
+}
+var PRESETS={
+  bennu:Object.assign({},DEFAULTS),
+  ryugu:{Dkm:0.9,gamma:172,aAU:1.19,Gamma:300,ProtH:7.6,rho:1190,albedo:0.045,tMyr:100},
+  prograde:{Dkm:1,gamma:30,aAU:2.5,Gamma:200,ProtH:6,rho:2500,albedo:0.15,tMyr:100},
+  retrograde:{Dkm:1,gamma:150,aAU:2.5,Gamma:200,ProtH:6,rho:2500,albedo:0.15,tMyr:100},
+  sideways:{Dkm:1,gamma:90,aAU:1.5,Gamma:200,ProtH:6,rho:2000,albedo:0.1,tMyr:100}
+};
+function setParam(k,v){state.params[k]=+v;refresh();}
+document.querySelectorAll('#presets button').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    state.preset=btn.getAttribute('data-preset');
+    state.params=Object.assign({},PRESETS[state.preset]);
+    document.querySelectorAll('#presets button').forEach(function(b){b.classList.toggle('on',b===btn);});
+    refresh();
+  });
+});
+Object.keys(DEFAULTS).forEach(function(k){
+  var el=document.getElementById(k);
+  if(el)el.addEventListener('input',function(){state.preset='custom';setParam(k,el.value);});
+});
+refresh();
+window.__app={state:state,DEFAULTS:DEFAULTS,PRESETS:PRESETS,solarFlux:solarFlux,
+  subsolarTemp:subsolarTemp,meanMotion:meanMotion,thermalParameter:thermalParameter,
+  lagEfficiency:lagEfficiency,skinDepth:skinDepth,drift:drift,
+  integrateOrbit:integrateOrbit,setParam:setParam,refresh:refresh};
+</script>
+</body>
+</html>
